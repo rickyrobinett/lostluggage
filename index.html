@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Play Lost Luggage, a highly polished cyberpunk aviation stacking game where cargo holds clear only when they have exactly one missing suitcase slot.">
+  <title>Lost Luggage - Cargo Stacking Game</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Animated Background Airplane -->
+  <div class="bg-airplane"></div>
+
+  <div class="title-container">
+    <h1 class="game-title">LOST <span>LUGGAGE</span></h1>
+  </div>
+
+  <div class="main-container">
+    <!-- Left Column: Carry-on & Controls (Styled like a Flight Ticket) -->
+    <div class="side-column">
+      <div class="panel mini-panel ticket-stub" id="hold-panel">
+        <div class="panel-header">CARRY-ON</div>
+        <canvas id="hold-canvas" class="preview-canvas" width="100" height="100"></canvas>
+      </div>
+      
+      <div class="panel ticket-stub" style="flex: 1; justify-content: flex-start; gap: 15px; padding-top: 15px;">
+        <div class="panel-header">BOARDING DETS</div>
+        
+        <!-- Boarding Stub Metadata -->
+        <div class="ticket-meta" style="width: 100%; font-family: 'Share Tech Mono', monospace; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.6; border-bottom: 1px dashed rgba(255, 179, 0, 0.15); padding-bottom: 8px; margin-bottom: 5px;">
+          <div>FLIGHT: <span style="color: var(--neon-cyan);">LL-2026</span></div>
+          <div>GATE: <span style="color: var(--neon-cyan);">B12</span></div>
+          <div>SEAT: <span style="color: var(--neon-cyan);">24F</span></div>
+          <div>CABIN: <span style="color: var(--neon-cyan);">COACH</span></div>
+        </div>
+
+        <button class="btn" id="sound-btn">
+          <svg class="btn-icon" viewBox="0 0 24 24" id="sound-icon">
+            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+          </svg>
+          <span id="sound-text">SOUND: ON</span>
+        </button>
+
+        <button class="btn" id="pause-btn">
+          <svg class="btn-icon" viewBox="0 0 24 24">
+            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+          </svg>
+          <span>PAUSE</span>
+        </button>
+
+        <button class="btn" id="reset-btn">
+          <svg class="btn-icon" viewBox="0 0 24 24">
+            <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+          </svg>
+          <span>RESTART</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center Column: Core Game Board (Radar Display overlay in Canvas) -->
+    <div class="canvas-container">
+      <canvas id="game-board" width="300" height="600"></canvas>
+
+      <!-- Start Screen Overlay -->
+      <div class="overlay visible" id="start-overlay">
+        <h2 class="overlay-title">CARGO BAY INIT</h2>
+        <p class="overlay-subtitle" style="margin-bottom: 20px; line-height: 1.5; font-size: 0.92rem; max-width: 250px;">
+          Stack luggage in the cargo hold!<br>
+          Clear rows by leaving <span style="color: var(--neon-cyan); font-weight: bold; text-shadow: var(--glow-cyan);">EXACTLY ONE</span> empty slot.<br>
+          Fully packed holds will NOT clear!
+        </p>
+        <button class="btn-large" id="start-btn">START LOADING</button>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div class="overlay" id="pause-overlay">
+        <h2 class="overlay-title">FLIGHT DELAYED</h2>
+        <p class="overlay-subtitle">Press P or Resume to continue loading</p>
+        <button class="btn-large" id="resume-btn">RESUME</button>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="overlay" id="game-over-overlay">
+        <h2 class="overlay-title game-over-title">HOLD OVERFLOW</h2>
+        <div class="stat-box" style="margin-bottom: 25px;">
+          <div class="stat-label">FINAL MILES</div>
+          <div class="stat-val" id="final-score-val" style="font-size: 2.2rem; color: var(--neon-red); text-shadow: 0 0 10px rgba(255,0,60,0.4);">0</div>
+        </div>
+        <button class="btn-large" id="restart-btn-over">RE-BOOK FLIGHT</button>
+      </div>
+    </div>
+
+    <!-- Right Column: Conveyor Belt & Statistics (Styled like Ticket Tear-off) -->
+    <div class="side-column">
+      <div class="panel mini-panel ticket-stub" id="next-panel">
+        <div class="panel-header">CARGO BELT</div>
+        <canvas id="next-canvas" class="preview-canvas" width="100" height="100"></canvas>
+      </div>
+
+      <!-- Destination Flip-Board Panel -->
+      <div class="panel mini-panel ticket-stub" id="dest-panel" style="height: 110px;">
+        <div class="panel-header">FLIGHT PATH</div>
+        <div class="dest-display">
+          <div class="dest-code" id="dest-code">BER</div>
+          <div class="dest-name" id="dest-name">BERLIN</div>
+        </div>
+      </div>
+
+      <div class="panel ticket-stub" style="flex: 1; justify-content: flex-start; gap: 15px; padding-top: 15px; overflow: visible;">
+        <div class="panel-header">FLIGHT STATS</div>
+        
+        <div class="stat-box">
+          <div class="stat-label">MILES ACCRUED</div>
+          <div class="stat-val" id="score-val">0</div>
+        </div>
+
+        <div class="stat-box">
+          <div class="stat-label">STAMPS</div>
+          <div class="stat-val" id="level-val">1</div>
+        </div>
+
+        <div class="stat-box">
+          <div class="stat-label">BAGS LOADED</div>
+          <div class="stat-val" id="lines-val">0</div>
+        </div>
+
+        <div class="stat-box" style="border-top: 1px dashed rgba(255, 179, 0, 0.2); padding-top: 8px; width: 100%;">
+          <div class="stat-label" style="color: var(--neon-yellow);">RECORD MILES</div>
+          <div class="stat-val" id="high-score-val" style="color: var(--neon-yellow); text-shadow: 0 0 5px rgba(255, 179, 0, 0.3);">0</div>
+        </div>
+
+        <!-- Decorative Passport stamp -->
+        <div class="passport-stamp">PASSPORT DEPARTED</div>
+
+        <!-- Barcode Stub graphics -->
+        <div class="barcode-container">
+          <div class="barcode"></div>
+          <div class="barcode-text">*LN-2026-STCK*</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Grid Controls -->
+  <div class="mobile-controls">
+    <div class="mobile-btn m-hold" id="m-hold">HOLD</div>
+    <div class="mobile-btn m-up" id="m-up">↻</div>
+    <div></div>
+    <div class="mobile-btn m-left" id="m-left">←</div>
+    <div class="mobile-btn m-down" id="m-down">↓</div>
+    <div class="mobile-btn m-right" id="m-right">→</div>
+    <div class="mobile-btn m-drop" id="m-drop">⚡</div>
+  </div>
+
+  <div class="keyboard-guide">
+    <strong>GOAL:</strong> Clear rows by leaving EXACTLY ONE luggage slot empty! Fully packed cargo holds do not clear.<br>
+    <strong>CONTROLS:</strong> Move [A/D] or [←/→] &nbsp;|&nbsp; Rotate [W] or [↑] &nbsp;|&nbsp; Drop [S] or [↓] / [SPACE] &nbsp;|&nbsp; Carry-on [C/Shift]
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
