@@ -9,10 +9,9 @@ This document describes the design, setup, and step-by-step narrative for the **
 The demo flows through a realistic developer scenario:
 1. **Starting Point**: A pure client-side HTML/CSS/JS game that has a broken local status-check dependency.
 2. **Server & Containerization**: The agent helps the user write a Node.js server (`server.js`) and a `Dockerfile`.
-3. **Deployment Error (Step 3a)**: The container fails to deploy on Cloud Run because the server listens on a hardcoded port (`3000`) instead of the environment-assigned `PORT` variable.
-4. **Diagnosis**: The agent uses the `gcloud` skill to read container logs (`gcloud logging read`) and describe service states (`gcloud run services describe`), successfully identifying the port binding failure.
-5. **Runtime Error (Step 3b)**: After fixing the port, the app deploys successfully, but the game won't start in production because it is still fetching the status API from a hardcoded `http://localhost:3000/status` URL.
-6. **Final Fix**: The agent modifies the fetch to use a relative path (`/status`) and redeploys.
+3. **Successful Deployment**: The agent deploys the service to Cloud Run using `gcloud run deploy`. The service deploys successfully, returning a live service URL.
+4. **Runtime Error**: Upon visiting the live URL and clicking **START LOADING**, nothing happens. Opening the browser developer console reveals the game is still fetching the status API from a hardcoded `http://localhost:3000/status` URL.
+5. **Final Fix**: The agent modifies the fetch to use a relative path (`/status`) and redeploys, resolving the error.
 
 ---
 
@@ -58,13 +57,13 @@ To package the app for Cloud Run, ask the agent:
 
 #### The Expected Code
 The agent should create:
-1. **`server.js`** (with a deliberate port bug for Step 3):
+1. **`server.js`**:
    ```javascript
    const http = require('http');
    const fs = require('fs');
    const path = require('path');
 
-   const PORT = 3000; // ⚠️ Bug: Hardcoded port instead of process.env.PORT
+   const PORT = process.env.PORT || 3000;
 
    const MIME_TYPES = {
      '.html': 'text/html',
@@ -112,7 +111,7 @@ The agent should create:
 
 ---
 
-### Step 3: Triggering & Diagnosing the Deployment Error
+### Step 3: Deploying to Cloud Run
 Ask the agent to deploy the service to Cloud Run:
 > *"Let's deploy this service to Cloud Run in us-central1 under the roast-my-post project."*
 
@@ -121,52 +120,12 @@ The agent will execute:
 gcloud run deploy lost-luggage --source . --project=roast-my-post --region=us-central1 --allow-unauthenticated
 ```
 
-#### 🚨 The Deployment Failure
-The deployment will fail with a message stating that the container failed to start and pass its health checks.
-```
-Deploying container to Cloud Run service [lost-luggage] in project [roast-my-post] region [us-central1]
-X Deploying... Revision failed to start.
-ERROR: (gcloud.run.deploy) Revision [lost-luggage-XXXXX] failed to start. Startup probe failed because container could not be reached.
-```
-
-#### 🔍 Diagnosing with Logs
-Ask the agent to investigate:
-> *"The deployment failed. Can you check the logs using the gcloud tool to find out why it failed?"*
-
-Following the `gcloud` skill rules, the agent will:
-1. Run `gcloud config list` to check active configurations.
-2. View help: `gcloud logging read --help`
-3. Execute the log query:
-   ```bash
-   gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=lost-luggage" --project=roast-my-post --limit=20 --format="table(timestamp, severity, textPayload)"
-   ```
-4. **The Discovery**: The logs will show:
-   ```
-   Default STARTUP TCP probe failed for container "lost-luggage-1" on port 8080.
-   Server running on port 3000
-   ```
-   This reveals that the container is listening on port `3000`, but Cloud Run expects it to bind to the environment variable `PORT` (which is configured as `8080` for the container port).
+The service will deploy successfully, and return a URL (e.g., `https://lost-luggage-prjwepgoeq-uc.a.run.app`).
 
 ---
 
-### Step 4: The Port Fix & Redeploy
-Instruct the agent to fix the port binding in `server.js`:
-> *"Ah! The server is listening on port 3000, but Cloud Run expects it to listen on the dynamic PORT environment variable. Can you fix server.js and redeploy?"*
-
-The agent will modify `server.js` to look for the environment variable:
-```javascript
-const PORT = process.env.PORT || 3000;
-```
-And then execute the deploy command again:
-```bash
-gcloud run deploy lost-luggage --source . --project=roast-my-post --region=us-central1 --allow-unauthenticated
-```
-This time, the deployment will succeed, returning the live service URL!
-
----
-
-### Step 5: Triggering & Diagnosing the Client-Side Error
-Open the live service URL (e.g., `https://lost-luggage-prjwepgoeq-uc.a.run.app`).
+### Step 4: Triggering & Diagnosing the Client-Side Error
+Open the live service URL returned in the deployment output.
 - Click **START LOADING**.
 - **The Issue**: Nothing happens!
 - Inspect the browser console, which will show:
@@ -177,17 +136,22 @@ Open the live service URL (e.g., `https://lost-luggage-prjwepgoeq-uc.a.run.app`)
 Explain this to the agent:
 > *"The app deployed successfully and I loaded the URL, but clicking 'Start Loading' does nothing. The browser console shows it's trying to connect to localhost:3000. Can you fix this?"*
 
-#### 💡 The Final Fix
+---
+
+### Step 5: The Final Fix & Redeploy
 The agent will inspect [game.js](file:///game.js) and see the hardcoded fetch:
 ```javascript
 fetch('http://localhost:3000/status')
 ```
+
 The agent will change it to a relative path so it queries the server it is hosted on:
 ```javascript
 fetch('/status')
 ```
+
 The agent will then run the final redeployment:
 ```bash
 gcloud run deploy lost-luggage --source . --project=roast-my-post --region=us-central1 --allow-unauthenticated
 ```
+
 The game will now start and play perfectly on Google Cloud Run! 🎉
