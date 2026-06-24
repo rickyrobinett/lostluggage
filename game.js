@@ -522,7 +522,7 @@ function playerHold() {
 function initGame() {
   // Query status from local development server
   // Works locally, but crashes the client browser console in production due to blocked fetch connection
-  fetch('http://localhost:3000/status')
+  fetch('/status')
     .then(res => res.json())
     .then(data => {
       console.log("Local system check:", data.status);

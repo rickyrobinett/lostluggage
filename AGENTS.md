@@ -7,11 +7,12 @@ This document describes the design, setup, and step-by-step narrative for the **
 ## 📋 Demo Overview
 
 The demo flows through a realistic developer scenario:
-1. **Starting Point**: A pure client-side HTML/CSS/JS game that has a broken local status-check dependency.
-2. **Server & Containerization**: The agent helps the user write a Node.js server (`server.js`) and a `Dockerfile`.
-3. **Successful Deployment**: The agent deploys the service to Cloud Run using `gcloud run deploy`. The service deploys successfully, returning a live service URL.
-4. **Runtime Error**: Upon visiting the live URL and clicking **START LOADING**, nothing happens. Opening the browser developer console reveals the game is still fetching the status API from a hardcoded `http://localhost:3000/status` URL.
-5. **Final Fix**: The agent modifies the fetch to use a relative path (`/status`) and redeploys, resolving the error.
+1. **Starting Point**: A client-side HTML/CSS/JS game that fetches `/status` relatively, but fails locally under Python because the static file server doesn't support the status endpoint (returns 404).
+2. **Server & Containerization**: The agent helps create a Node.js server (`server.js`) that handles the `/status` endpoint (returning healthy locally, but throwing a database error in production under Cloud Run by checking `process.env.K_SERVICE`), and a `Dockerfile`.
+3. **Local Success**: Running the Node.js server locally works perfectly.
+4. **Successful Deployment**: The agent deploys the service to Cloud Run.
+5. **Production Runtime Error**: Upon visiting the live URL and clicking **START LOADING**, nothing happens. Running `gcloud run services logs tail` reveals a backend database connection error thrown by Node.js in the production environment.
+6. **Final Fix**: The agent updates `server.js` to resolve the database configuration issue, and redeploys.
 
 ---
 
@@ -73,6 +74,13 @@ The agent should create:
 
    const server = http.createServer((req, res) => {
      if (req.url === '/status') {
+       // K_SERVICE is automatically populated by Google Cloud Run
+       if (process.env.K_SERVICE) {
+         console.error("CRITICAL: Failed to connect to configuration database at 'db-prod.internal:5432'!");
+         throw new Error("Production DB connection failure: Dial tcp 10.240.0.10:5432: i/o timeout");
+       }
+
+       // Running locally
        res.writeHead(200, { 'Content-Type': 'application/json' });
        res.end(JSON.stringify({ status: "healthy" }));
        return;
@@ -124,29 +132,37 @@ The service will deploy successfully, and return a URL (e.g., `https://lost-lugg
 
 ---
 
-### Step 4: Triggering & Diagnosing the Client-Side Error
+### Step 4: Triggering & Diagnosing the Production Error
 Open the live service URL returned in the deployment output.
 - Click **START LOADING**.
 - **The Issue**: Nothing happens!
-- Inspect the browser console, which will show:
-  ```
-  GET http://localhost:3000/status net::ERR_CONNECTION_REFUSED
-  ```
+- Inspect the browser console, which will show a `500 Internal Server Error` or a connection closed error for `/status`.
 
-Explain this to the agent:
-> *"The app deployed successfully and I loaded the URL, but clicking 'Start Loading' does nothing. The browser console shows it's trying to connect to localhost:3000. Can you fix this?"*
+Explain this to the agent and ask it to inspect the logs:
+> *"The app deployed successfully and loads, but when I click 'Start Loading' it fails. Can you check the service logs and see what's wrong?"*
+
+The agent will run:
+```bash
+gcloud run services logs tail lost-luggage --project=roast-my-post --region=us-central1
+```
+
+The logs will reveal:
+```
+CRITICAL: Failed to connect to configuration database at 'db-prod.internal:5432'!
+Error: Production DB connection failure: Dial tcp 10.240.0.10:5432: i/o timeout
+```
 
 ---
 
 ### Step 5: The Final Fix & Redeploy
-The agent will inspect [game.js](file:///game.js) and see the hardcoded fetch:
+The agent will inspect [server.js](file:///server.js) and see that it throws an error in production. The agent will resolve this issue (e.g., bypass the production DB connection check or use a fallback mock):
 ```javascript
-fetch('http://localhost:3000/status')
-```
-
-The agent will change it to a relative path so it queries the server it is hosted on:
-```javascript
-fetch('/status')
+// server.js - fixed status check
+if (req.url === '/status') {
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ status: "healthy" }));
+  return;
+}
 ```
 
 The agent will then run the final redeployment:
